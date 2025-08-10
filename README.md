@@ -8,26 +8,25 @@ This document captures core learnings from Day 1 and Day 2 of system design stud
 
 ### 🚀 Spiral vs Incremental Development
 
-- **Spiral-Based Approach**: Iterative development with continuous improvement.
-- **Incremental-Based Approach**: Begins with a minimal system (Day 0) and evolves over time.
+- **Spiral-Based**: Iterative improvements in cycles.
+- **Incremental-Based**: Starts with minimal setup (Day 0) and gradually adds features.
+- **Goal**: Build intuition → Think about scalability early.
 
 ---
 
-### 🕒 Epoch Time
+### 🕒 Epoch Seconds
 
 - Convert datetime to an integer format.
 - **Epoch**: Seconds since `1st Jan 1970`.
 
 ---
 
-## 🗄️ TTL and Auto-Delete
+## 🗄️ TTL and Auto Delete
 
 ### TTL (Time-To-Live)
 
 - Defines how long cached data is valid.
-- **Use Cases**:
-  - Avoids cron jobs for cleanup.
-  - Automatically expires stale entries.
+- Avoids need for cron jobs — the database auto-expires stale data.
 
 ### ⚙️ Implementations
 
@@ -42,7 +41,7 @@ This document captures core learnings from Day 1 and Day 2 of system design stud
 
 ## 🔌 Connection Pooling
 
-### ❗ Problem
+### Problem
 
 - Every DB operation creates a new TCP connection.
 - TCP requires:
@@ -68,50 +67,45 @@ This document captures core learnings from Day 1 and Day 2 of system design stud
 
 ---
 
-## 📈 Scaling Strategies
+## ⚖️ Scaling Strategies
 
-### Horizontal Scaling
+### Horizontal Scaling vs Vertical Scaling
 
-| Aspect                | Description |
-|-----------------------|-------------|
-| Adds Machines         | ✅ Yes      |
-| Cost-effective        | ✅ Yes      |
-| Flexibility           | ✅ High     |
-| Fault Tolerance       | ✅ High     |
-| Load Balancing        | ✅ Required |
-| Complexity            | ❗ High     |
-| Use Case              | High Scalability Needs |
+| Aspect                 | Horizontal Scaling                                   | Vertical Scaling                                 |
+|------------------------|------------------------------------------------------|--------------------------------------------------|
+| Resource Addition      | Add more servers                                     | Upgrade individual machine                       |
+| Cost Effectiveness     | More cost-effective for large systems               | Initially cheap, expensive long-term             |
+| Flexibility            | High                                                 | Limited                                          |
+| Fault Tolerance        | High (no single point of failure)                    | Low                                              |
+| Performance            | Increases with distributed load                      | Limited by hardware                              |
+| Complexity             | High (coordination required)                         | Low (easier to manage)                           |
+| Applicability          | Massively scalable systems                           | Moderate load systems                            |
+| Load Balancing         | Required                                             | Optional                                         |
+| Machine Communication  | Over network                                         | Interprocess (on single machine)                 |
 
-### Vertical Scaling
-
-| Aspect                | Description |
-|-----------------------|-------------|
-| Add Resources         | ✅ Yes      |
-| Single Point of Fail. | ❗ Yes      |
-| Easier to Implement   | ✅ Yes      |
-| Hardware Limit        | ❗ Yes      |
-| Use Case              | Moderate Scalability |
+**📝 Note:** In horizontal scaling, dependent components must also scale → **bottom-up approach** is needed.
 
 ---
 
-## 📦 Storage: Soft Deletes
+## 🧼 Importance of Soft Delete
 
-- B+ Tree data structure.
-- Deleting causes **rebalance**.
-- **Soft delete** avoids overhead and allows recovery.
+- DBs use **B+ trees**.
+- Deletion causes tree rebalancing → costly.
+- **Soft delete** avoids this by just marking as deleted.
 
 ---
 
-## 🧬 Data Types
+## 📦 Data Storage Format
 
 - **Body (Long Text)**: Stored as a **reference** (pointer).
 - **Bio (VARCHAR)**: Stored **inline** with other columns.
 
 ---
 
-### 📅 DateTime Storage
+## 📆 DateTime Handling
 
-- Varies across databases — watch for formatting inconsistencies.
+- Stored differently across DBs.
+- Always normalize to avoid inconsistencies.
 
 ---
 
@@ -132,99 +126,137 @@ This document captures core learnings from Day 1 and Day 2 of system design stud
 3. **Browser Cache**
    - LocalStorage, SessionStorage.
 
-4. **CDN Cache**
-   - Caches static responses (images, CSS, JS).
+4. **CDN**
+    - Cache at edge locations (e.g., Cloudflare).
 
 5. **Disk-Level Caching**
-   - File-based, OS-managed.
+    - OS or App-controlled file-based cache.
 
-6. **Load Balancer Cache**
-   - Response caching or sticky sessions.
-
----
-
-## 💽 Disk Storage Limitations
-
-- Constrained by hardware capabilities.
+6. **Load Balancer Caching**
+    - Response caching, sticky sessions.
 
 ---
 
-## 🔁 Read Replicas
+## 💽 Why Storage Like Disk Has Limits?
 
-- **Definition**: Read-only copies of primary DB.
-- **Purpose**: Offload read operations and increase scalability.
+- Hardware constraints (spinning disks, SSD write cycles, etc.).
+
+---
+
+## 📖 Read Replicas
+
+- Read-only copy of the primary DB.
+- Used to offload read traffic and improve scalability.
+- No write support.
 
 ---
 
 ## 🧩 Sharding
 
-- **What**: Split database into smaller logical partitions (shards).
-- **Why**: Performance, manageability, and horizontal scalability.
+- Splits DB into **logical partitions (shards)**.
+- Each shard has the same schema.
+- Each row exists in **only one shard**.
+- Data distributed across machines.
 
-### 🔑 Key Points:
+### Benefits
 
-- Each shard has **same schema**.
-- Each row appears in **only one shard**.
-- Data distributed across **multiple machines**.
-
----
-
-## 🧾 Delegation Principle
-
-> “What doesn’t need to be done in real time, **should not be**.”
+- Improves scalability.
+- Reduces single DB bottleneck.
 
 ---
 
-# 🔔 Messaging Systems
+## 🔁 Delegation Principle
+
+> What does not need to be done in real time, **should not** be done in real time.
+
+---
+
+## 📬 Messaging Patterns
 
 ### 📨 Message Queue (SQS, RabbitMQ)
 
-- **Homogeneous consumers** pull messages.
-- Workflow:
-  1. Message is added to the queue.
-  2. Consumer pulls → processes → deletes.
-
----
+- Homogeneous consumers.
+- Consumers pull, process, and delete messages.
+- **Visibility timeout** ensures reliability.
 
 ### 📡 Message Stream (Kafka, Kinesis)
 
-- **Heterogeneous consumers** iterate over the same stream.
-- Messages are retained.
+- Heterogeneous consumers.
+- Messages persist and are read via offset.
 - Each **topic** has `n` **partitions**.
-- Ordered within a partition.
-- Consumer does:
-  - Processing
-  - Indexing (e.g., to Elasticsearch)
+- Messages are **ordered within partitions** (not across topics).
+- **#Consumers = #Partitions**
+
+### Kafka Internals
+
+- Producer sends message to topic.
+- Partitioning based on hash key.
+- Best suited for real-time analytics and processing.
 
 ---
 
-## 🧰 Summary
+## 🔄 Polling Strategies
 
-| Concept               | Key Insight |
-|------------------------|-------------|
-| Connection Pooling     | Save on TCP overhead |
-| Caching                | Use multiple layers |
-| Sharding               | Horizontal scaling technique |
-| Message Queue          | Simple task delegation |
-| Message Stream         | Supports multiple consumers |
-| Scaling Strategy       | Choose based on fault tolerance and flexibility |
-| Soft Delete            | Prevent costly rebalancing |
-| Read Replicas          | Scale reads, offload primary |
+### Short Polling
 
----
+- Client sends requests every few seconds.
+- High HTTP overhead.
+- Can return empty responses.
 
-## ✅ To-Do / Checklists
+### Long Polling
 
-- [ ] Explore more on Redis vs Memcached TTL use-cases.
-- [ ] Hands-on with Kafka partitioning and consumer groups.
-- [ ] Setup a basic Redis TTL cache demo.
-- [ ] Implement soft delete in a sample DB schema.
-- [ ] Evaluate CDN performance caching using Cloudflare/AWS CloudFront.
+- Server holds request open until data is available.
+- Connection is re-established on timeout.
+- Less overhead than short polling.
+
+| Feature               | Short Polling                            | Long Polling                            |
+|------------------------|-------------------------------------------|------------------------------------------|
+| Trigger                | Timer-based                              | Data availability-based                 |
+| Response               | Can be empty                             | Only sent when data available           |
+| Network Traffic        | High                                     | Moderate                                |
+| Preference             | Less preferred                           | More preferred                          |
 
 ---
 
-## 📌 Notes
+## 🔌 WebSockets
 
-- Always assess whether a feature **needs real-time execution**.
-- Prefer **horizontal scaling** for long-term system growth.
-- Understand your **bottlenecks**: memory, CPU, disk, or network.
+- **Persistent**, bidirectional connection.
+- Server can **push data** to client.
+- Low-latency, real-time communication.
+
+### Use Cases
+
+- Real-time chat
+- Stock market tickers
+- Multiplayer games
+
+---
+
+## 📢 Server Sent Events (SSE)
+
+- **Unidirectional**: Server → Client.
+- Lightweight compared to WebSockets.
+- Used for logs, dashboards, stock tickers.
+
+---
+
+## ✅ Checklist
+
+- [ ] Hands-on with Redis TTL cache
+- [ ] Compare Redis vs Memcached
+- [ ] Kafka stream consumer group demo
+- [ ] Soft delete implementation in DB
+- [ ] CDN performance testing (Cloudflare/AWS CloudFront)
+- [ ] WebSocket vs SSE benchmark
+
+---
+
+## 📌 Key Takeaways
+
+- Choose **horizontal scaling** for long-term growth.
+- Use **connection pooling** to avoid TCP overhead.
+- Use **soft delete** to reduce DB rebalance costs.
+- Cache across multiple levels for optimal performance.
+- Message queues are for homogeneous consumers; streams for heterogeneous.
+- Prefer **long polling or WebSockets** for real-time needs.
+
