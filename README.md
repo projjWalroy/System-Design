@@ -1,262 +1,322 @@
-# 🧠 System Design Notes
-
-This document captures core learnings from Day 1 and Day 2 of system design study. It covers foundational architecture principles, scaling strategies, caching, messaging systems, and storage considerations.
+# 🏗️ System Design Notes
 
 ---
 
-## 📅 Day 1: Core Concepts
+## 📅 Day 1 - Fundamentals and Infrastructure
 
-### 🚀 Spiral vs Incremental Development
+### ✅ Spiral-Based vs Incremental-Based Design
 
-- **Spiral-Based**: Iterative improvements in cycles.
-- **Incremental-Based**: Starts with minimal setup (Day 0) and gradually adds features.
-- **Goal**: Build intuition → Think about scalability early.
-
----
-
-### 🕒 Epoch Seconds
-
-- Convert datetime to an integer format.
-- **Epoch**: Seconds since `1st Jan 1970`.
+- **Start with Day Zero**: Understand the **requirements**, build intuition, and focus on **scalability**.
+- Think **bottom-up**, especially when horizontally scaling.
 
 ---
 
-## 🗄️ TTL and Auto Delete
+### 🕒 Epoch Time
 
-### TTL (Time-To-Live)
-
-- Defines how long cached data is valid.
-- Avoids need for cron jobs — the database auto-expires stale data.
-
-### ⚙️ Implementations
-
-| Feature       | Redis           | DynamoDB        |
-|--------------|------------------|------------------|
-| Persistence   | ❌ In-memory     | ✅ Yes           |
-| Vendor Lock   | ✅ Possible      | ❌ AWS Managed   |
-| Extensibility | ⚠️ Limited       | ✅ Scalable      |
-| TTL Support   | ✅ Yes           | ✅ Yes           |
+- Epoch time is the number of **seconds since Jan 1, 1970**.
+- Used to store timestamps efficiently as integers.
 
 ---
 
-## 🔌 Connection Pooling
+### 🔁 TTL (Time-To-Live)
 
-### Problem
+- TTL automatically deletes data after a certain time (e.g., 30s).
+- Prefer **TTL** over **cron jobs** when using:
+    - **Redis**
+    - **DynamoDB**
 
-- Every DB operation creates a new TCP connection.
-- TCP requires:
-  - 3-way handshake to **establish**.
-  - 2-way teardown to **terminate**.
-
-### ✅ Solution: Connection Pooling
-
-- Pre-established DB connections.
-- Lives on the API server.
-- Reduces latency and overhead.
+> In caching, TTL defines how long the data should be kept before it's invalidated.
 
 ---
 
-## 🧠 System Resource Management
+### 🗃️ DynamoDB vs Redis
 
-| Resource | Scaling |
-|----------|---------|
-| Memory   | RAM     |
-| CPU      | Compute |
-| Disk     | Storage |
-| Network  | Bandwidth |
-
----
-
-## ⚖️ Scaling Strategies
-
-### Horizontal Scaling vs Vertical Scaling
-
-| Aspect                 | Horizontal Scaling                                   | Vertical Scaling                                 |
-|------------------------|------------------------------------------------------|--------------------------------------------------|
-| Resource Addition      | Add more servers                                     | Upgrade individual machine                       |
-| Cost Effectiveness     | More cost-effective for large systems               | Initially cheap, expensive long-term             |
-| Flexibility            | High                                                 | Limited                                          |
-| Fault Tolerance        | High (no single point of failure)                    | Low                                              |
-| Performance            | Increases with distributed load                      | Limited by hardware                              |
-| Complexity             | High (coordination required)                         | Low (easier to manage)                           |
-| Applicability          | Massively scalable systems                           | Moderate load systems                            |
-| Load Balancing         | Required                                             | Optional                                         |
-| Machine Communication  | Over network                                         | Interprocess (on single machine)                 |
-
-**📝 Note:** In horizontal scaling, dependent components must also scale → **bottom-up approach** is needed.
+| Feature         | DynamoDB                        | Redis                             |
+|------------------|----------------------------------|------------------------------------|
+| Persistence      | ✅ Yes                           | ⚠️ Optional (mostly in-memory)     |
+| Management       | ✅ Fully managed                  | ⚠️ Managed via third-party/cloud   |
+| Vendor Lock-in   | 🔁 Moderate                      | ⚠️ High                            |
+| Time Sensitivity | ⚠️ Less ideal                    | ✅ Excellent (TTL support)         |
+| Extensibility    | ✅ Good                           | ⚠️ Limited in complex use cases    |
 
 ---
 
-## 🧼 Importance of Soft Delete
+### 🔗 Connection Pooling
 
-- DBs use **B+ trees**.
-- Deletion causes tree rebalancing → costly.
-- **Soft delete** avoids this by just marking as deleted.
+- Opening a **new DB connection** per query is costly due to:
+    - 3-way TCP handshake
+    - 2-way TCP teardown
+- **Connection Pooling** avoids this by:
+    - Reusing persistent TCP connections
+    - Running as a **library on API server**
 
----
-
-## 📦 Data Storage Format
-
-- **Body (Long Text)**: Stored as a **reference** (pointer).
-- **Bio (VARCHAR)**: Stored **inline** with other columns.
+> ⚙️ Saves CPU, memory, and network overhead.
 
 ---
 
-## 📆 DateTime Handling
+### 🔢 Resource Scaling
 
-- Stored differently across DBs.
-- Always normalize to avoid inconsistencies.
+| Resource Type | Description             |
+|---------------|-------------------------|
+| CPU           | Processing power        |
+| Memory        | RAM (used for cache)    |
+| Disk          | Persistent storage      |
+| Network       | Bandwidth and latency   |
 
----
+#### 🔼 Vertical Scaling
 
-## ⚡ Caching = "Glorified Hash Table"
+- Upgrade the existing machine (more RAM, CPU)
+- Simpler but has hardware limits
 
----
+#### 🔁 Horizontal Scaling
 
-# 📚 Day 2: Multi-Layered Caching
+- Add more machines
+- Better **fault tolerance**, **scalability**
 
-### 🧠 Caching Layers:
-
-1. **API Server Memory (RAM)**
-   - Fast, but not consistent across multiple servers.
-
-2. **Database Views**
-   - Pre-joined or pre-computed data.
-
-3. **Browser Cache**
-   - LocalStorage, SessionStorage.
-
-4. **CDN**
-    - Cache at edge locations (e.g., Cloudflare).
-
-5. **Disk-Level Caching**
-    - OS or App-controlled file-based cache.
-
-6. **Load Balancer Caching**
-    - Response caching, sticky sessions.
+> Prefer **horizontal scaling** in distributed systems, but watch for **dependent components** (use bottom-up design).
 
 ---
 
-## 💽 Why Storage Like Disk Has Limits?
+### ❌ Importance of Soft Delete
 
-- Hardware constraints (spinning disks, SSD write cycles, etc.).
-
----
-
-## 📖 Read Replicas
-
-- Read-only copy of the primary DB.
-- Used to offload read traffic and improve scalability.
-- No write support.
+- Avoid hard delete due to **B+ Tree rebalancing** in DBs
+- Use flags like `is_deleted`, `deleted_at`
 
 ---
 
-## 🧩 Sharding
+### 🧠 Memory Types
 
-- Splits DB into **logical partitions (shards)**.
-- Each shard has the same schema.
-- Each row exists in **only one shard**.
-- Data distributed across machines.
-
-### Benefits
-
-- Improves scalability.
-- Reduces single DB bottleneck.
+- **VARCHAR** → stored inline
+- **TEXT/BLOB** → stored as reference (in heap)
 
 ---
 
-## 🔁 Delegation Principle
-
-> What does not need to be done in real time, **should not** be done in real time.
+## 📦 Day 2 - Caching, Scaling, and Messaging
 
 ---
 
-## 📬 Messaging Patterns
+### 🧰 Multi-Level Caching
 
-### 📨 Message Queue (SQS, RabbitMQ)
-
-- Homogeneous consumers.
-- Consumers pull, process, and delete messages.
-- **Visibility timeout** ensures reliability.
-
-### 📡 Message Stream (Kafka, Kinesis)
-
-- Heterogeneous consumers.
-- Messages persist and are read via offset.
-- Each **topic** has `n` **partitions**.
-- Messages are **ordered within partitions** (not across topics).
-- **#Consumers = #Partitions**
-
-### Kafka Internals
-
-- Producer sends message to topic.
-- Partitioning based on hash key.
-- Best suited for real-time analytics and processing.
+1. **API Server Memory** – Fastest but inconsistent in multi-instance setups.
+2. **Database Views** – Pre-computed joins, fast access.
+3. **Browser Cache** – LocalStorage, IndexedDB.
+4. **CDN Cache** – Static content (e.g., images, CSS).
+5. **Disk-Level Caching** – At file system/block level.
+6. **Load Balancer Caching** – Cached responses.
 
 ---
 
-## 🔄 Polling Strategies
+### 📏 Horizontal vs Vertical Scaling
 
-### Short Polling
-
-- Client sends requests every few seconds.
-- High HTTP overhead.
-- Can return empty responses.
-
-### Long Polling
-
-- Server holds request open until data is available.
-- Connection is re-established on timeout.
-- Less overhead than short polling.
-
-| Feature               | Short Polling                            | Long Polling                            |
-|------------------------|-------------------------------------------|------------------------------------------|
-| Trigger                | Timer-based                              | Data availability-based                 |
-| Response               | Can be empty                             | Only sent when data available           |
-| Network Traffic        | High                                     | Moderate                                |
-| Preference             | Less preferred                           | More preferred                          |
+| Aspect               | Horizontal Scaling                          | Vertical Scaling                          |
+|----------------------|---------------------------------------------|--------------------------------------------|
+| Resource Addition     | Add more machines                           | Upgrade a single machine                   |
+| Cost Effectiveness    | Scales well over time                       | Becomes costly at large scale              |
+| Flexibility           | Highly flexible                             | Limited                                    |
+| Fault Tolerance       | Better                                      | Single point of failure                    |
+| Performance           | Distributed load                            | Limited by hardware                        |
+| Complexity            | Higher (needs orchestration)                | Simpler                                    |
+| Applicability         | For large scale, distributed systems        | Moderate systems                           |
+| Load Balancing        | Essential                                   | Less critical                              |
+| Communication         | Requires inter-machine communication        | Internal process communication             |
 
 ---
 
-## 🔌 WebSockets
+### 🔁 Read Replicas
 
-- **Persistent**, bidirectional connection.
-- Server can **push data** to client.
-- Low-latency, real-time communication.
-
-### Use Cases
-
-- Real-time chat
-- Stock market tickers
-- Multiplayer games
+- Offloads **read traffic** from primary DB.
+- Ensures high **availability** and **performance** in read-heavy systems.
 
 ---
 
-## 📢 Server Sent Events (SSE)
+### 📂 Sharding
 
-- **Unidirectional**: Server → Client.
-- Lightweight compared to WebSockets.
-- Used for logs, dashboards, stock tickers.
-
----
-
-## ✅ Checklist
-
-- [ ] Hands-on with Redis TTL cache
-- [ ] Compare Redis vs Memcached
-- [ ] Kafka stream consumer group demo
-- [ ] Soft delete implementation in DB
-- [ ] CDN performance testing (Cloudflare/AWS CloudFront)
-- [ ] WebSocket vs SSE benchmark
+- Horizontal DB partitioning.
+- Each shard:
+    - Same schema
+    - Distinct data rows
+- Reduces load per DB instance
 
 ---
 
-## 📌 Key Takeaways
+### 🎯 Delegation
 
-- Choose **horizontal scaling** for long-term growth.
-- Use **connection pooling** to avoid TCP overhead.
-- Use **soft delete** to reduce DB rebalance costs.
-- Cache across multiple levels for optimal performance.
-- Message queues are for homogeneous consumers; streams for heterogeneous.
-- Prefer **long polling or WebSockets** for real-time needs.
+- Delay tasks that **don’t need real-time execution**.
+- Offload to async systems (e.g., background workers).
 
+---
+
+### 📬 Messaging: Queue vs Stream
+
+| Feature              | Message Queue (SQS, RabbitMQ)                   | Message Stream (Kafka, Kinesis)                  |
+|----------------------|--------------------------------------------------|--------------------------------------------------|
+| Consumers            | Homogeneous                                     | Heterogeneous                                    |
+| Message Delivery     | Pulled, processed, and deleted                  | Persistent logs read by multiple consumers       |
+| Partitioning         | NA                                              | ✅ Partitions (guaranteed order within)          |
+| Use Case             | Task queue, real-time processing                | Event sourcing, indexing, analytics              |
+
+> One consumer per partition: `#Consumers = #Partitions`
+
+---
+
+### 🧵 Concurrency & Communication
+
+#### RPC
+
+- Remote Procedure Call
+- Server does heavy lifting
+
+#### Polling
+
+| Type           | Description                                         |
+|----------------|-----------------------------------------------------|
+| Short Polling  | Periodic requests regardless of data availability  |
+| Long Polling   | Wait until data is available before responding     |
+
+#### WebSockets
+
+- Persistent, **bi-directional** connection.
+- Used for real-time apps (chat, stock updates).
+
+#### Server-Sent Events (SSE)
+
+- **Unidirectional**, server → client only.
+- Lightweight alternative to WebSocket.
+
+---
+
+## 🗄️ Day 3 - Relational Databases & Locking
+
+---
+
+### 🧪 ACID Properties
+
+- **A**tomicity
+- **C**onsistency
+- **I**solation
+- **D**urability
+
+---
+
+### 🔐 Locking (Pessimistic)
+
+| Type            | Description                                           |
+|-----------------|-------------------------------------------------------|
+| Shared Lock     | `FOR SHARE` → other transactions can **read only**   |
+| Exclusive Lock  | `FOR UPDATE` → blocks read/write by others           |
+| Skip Locked     | `FOR UPDATE SKIP LOCKED` → skip locked rows          |
+| Nowait          | `FOR UPDATE NOWAIT` → fails if row is locked         |
+
+> Prevents race conditions and ensures data consistency.
+
+---
+
+### ⚙️ How Locking Works
+
+- Uses **mutex** (CPU-level) to serialize access
+- Ensures consistency under concurrent access
+
+---
+
+### 🔑 Distributed KV Store over Relational DB
+
+#### Requirements:
+
+- `get`, `put`, `delete`, `TTL`
+- Infinite scalability
+
+#### Schema Tricks:
+
+- Use `expired_at`, `is_deleted`
+- Use `UPSERT/REPLACE INTO` to avoid separate checks
+
+#### TTL Implementations:
+
+1. **Batch deletion** (via cron)
+2. **Lazy deletion** (delete on access)
+3. **Random sampling** (with a % threshold)
+
+---
+
+## 📚 Day 4 - NoSQL Databases
+
+---
+
+### 📊 NoSQL Overview
+
+- Non-relational
+- Schema-less or flexible schema
+- Scales horizontally
+
+---
+
+### 📄 Document DB (e.g. MongoDB)
+
+- JSON-based
+- Complex querying supported
+- Good for nested, hierarchical data
+
+---
+
+### 🔑 Key-Value Store (e.g. Redis, DynamoDB)
+
+- Highly partitioned
+- Simple get/put/delete
+- No querying, just key-based access
+
+---
+
+### 📁 Column-Oriented DB (e.g. Redshift, Cassandra)
+
+- Data stored **by column** instead of row
+- Efficient for analytics workloads
+- Read only selected columns
+
+📖 [Read Foundational Paper on C-Store (Column DB)](https://web.stanford.edu/class/cs345d-01/rl/cstore.pdf)
+
+---
+
+### 🔗 Graph DB (e.g. Neo4j, AWS Neptune)
+
+- Data modeled as **nodes and edges**
+- Used for:
+    - Social networks
+    - Fraud detection
+    - Recommendation engines
+
+---
+
+### 🧩 When to Use SQL vs NoSQL
+
+| Use Case                | SQL                          | NoSQL                             |
+|-------------------------|------------------------------|-----------------------------------|
+| Schema                  | Fixed schema                 | Flexible schema                   |
+| Relationships           | Strong foreign key support   | No support for joins              |
+| ACID Transactions       | ✅ Yes                       | ⚠️ Often eventual consistency     |
+| Scalability             | Moderate                     | High (via sharding)              |
+| Use Case                | Banking, ERP, Inventory      | Logs, analytics, real-time feeds |
+
+---
+
+### 🔁 Redis PubSub & WebSockets
+
+- Redis supports **Pub/Sub** for real-time messaging
+- Every client maintains **1 WebSocket connection**
+- Browsers: max **6 concurrent TCP** → multiplex communication
+
+> Use **Edge servers** to handle persistent WebSocket connections efficiently.
+
+---
+
+## 🔚 The End — More to Come?
+
+This is a strong foundational readme. You can keep expanding it as you dive deeper into:
+
+- CAP theorem
+- Microservices architecture
+- Distributed consensus (Raft, Paxos)
+- CDN & Edge computing
+- Rate limiting & Throttling
+- Load testing strategies
+
+---
